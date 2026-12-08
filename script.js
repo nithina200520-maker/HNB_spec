@@ -126,7 +126,6 @@ $("#gbond").addEventListener("pointerdown",e=>{if(e.target.closest("button"))ret
 $("#gbond").addEventListener("pointerup",e=>{if(!gdrag)return;gdrag=false;const dx=e.clientX-gx;if(dx>50)showGal(gmode,GALS[gmode].idx-1);else if(dx<-50)showGal(gmode,GALS[gmode].idx+1)});
 showGal("sis");
 function go(n){sl.forEach((s,i)=>s.classList.toggle("on",i===n));$("#mem").classList.toggle("show",n===1);if(n!==2){vid.pause();vid2.pause()}if(n===1)setTimeout(()=>burst(innerWidth/2,innerHeight*.3,70),500)}
-$("#gatecircle").onclick=()=>{document.getElementById("gate").classList.add("lit");burst(innerWidth/2,innerHeight/2,60)};
 $("#tojourney").onclick=()=>{document.body.classList.add("open");go(0);play();burst(innerWidth/2,innerHeight/2,150);[500,1000,1600,2300].forEach(t=>setTimeout(()=>burst(Math.random()*innerWidth,Math.random()*innerHeight*.6,70),t))};
 $("#to2").onclick=()=>go(1);$("#to1").onclick=()=>go(0);$("#to3").onclick=()=>go(2);$("#tofilm").onclick=()=>go(2);$("#to2b").onclick=()=>go(1);$("#to4").onclick=()=>go(3);$("#to1c").onclick=()=>go(0);
 $("#wishbtn").onclick=()=>{vid.pause();vid2.pause();muted=false;vid.muted=false;$("#mu").style.opacity=1;play();[0,300,700,1100].forEach(t=>setTimeout(()=>burst(Math.random()*innerWidth,Math.random()*innerHeight*.7,90),t))};
