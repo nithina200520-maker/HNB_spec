@@ -66,10 +66,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0 >/dev/null 2>&1; then
-            gh release upload v1.0 Halarshi.apk --clobber
+          if gh release view v1.1 >/dev/null 2>&1; then
+            gh release upload v1.1 Halarshi.apk --clobber
           else
-            gh release create v1.0 Halarshi.apk \
-              --title "Halarshi App v1.0" \
-              --notes "Offline Android app with bundled photos, song, and both videos."
+            gh release create v1.1 Halarshi.apk \
+              --title "Halarshi App v1.1" \
+              --notes "Improved mobile layout, Android system bar insets, and offline bundled media."
           fi
