@@ -3,3 +3,10 @@ dist/
 .netlify/
 .DS_Store
 Thumbs.db
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/app/src/main/assets/www/
+android-app/local.properties
+*.jks
+*.keystore

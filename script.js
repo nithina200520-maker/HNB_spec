@@ -16,8 +16,10 @@ const SIS=[
 ];
 
 const $=s=>document.querySelector(s);
-const AUTH_URL="/.netlify/functions/auth";
+const IS_APP=location.hostname==="appassets.androidplatform.net"||!!window.AndroidShare;
+const AUTH_URL=IS_APP?"https://halarshianu.netlify.app/.netlify/functions/auth":"/.netlify/functions/auth";
 const TOKEN_KEY="halarshi_auth_token";
+const HTML_KEY="halarshi_app_html";
 const cv=$("#sky"),cx=cv.getContext("2d"),rm=matchMedia("(prefers-reduced-motion:reduce)").matches;
 let sl=[],ring=null,row=null;
 let W,H,D=1,stars=[],ps=[],sh=[],ang=0,vel=rm?0:.28,drag=false,lx=0,tx=0,muted=false;
@@ -127,9 +129,21 @@ function initSurpriseApp(){
   $("#wishbtn").onclick=()=>{vid.pause();vid2.pause();muted=false;vid.muted=false;vid2.muted=false;$("#mu").style.opacity=1;play();[0,300,700,1100].forEach(t=>setTimeout(()=>burst(Math.random()*innerWidth,Math.random()*innerHeight*.7,90),t))};
   $("#to5").onclick=()=>go(4);$("#to1d").onclick=()=>go(0);
 
+  if(window.AndroidShare&&!$("#shareapp")){
+    const sbtn=document.createElement("button");
+    sbtn.className="btn b2";
+    sbtn.id="shareapp";
+    sbtn.type="button";
+    sbtn.textContent="Share App ↗";
+    sbtn.onclick=()=>window.AndroidShare.shareApp();
+    $("#s1 .nav").appendChild(sbtn);
+  }
+
   $("#lockbtn").onclick=()=>{
     bgm.pause();vid.pause();vid2.pause();
     sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(HTML_KEY);
     document.body.classList.remove("open");
     $("#appRoot").innerHTML="";
     sl=[];ring=null;row=null;
@@ -172,7 +186,13 @@ function initAuthGate(){
   }
 
   function unlockApp(appHtml,token){
-    if(token)sessionStorage.setItem(TOKEN_KEY,token);
+    if(token){
+      sessionStorage.setItem(TOKEN_KEY,token);
+      if(IS_APP){
+        localStorage.setItem(TOKEN_KEY,token);
+        localStorage.setItem(HTML_KEY,appHtml);
+      }
+    }
     appRoot.innerHTML=appHtml;
     initSurpriseApp();
     gate.classList.remove("auth-checking");
@@ -193,7 +213,7 @@ function initAuthGate(){
       if(!data.ok){setMsg(authMsg,data.error||"Incorrect password.");return}
       unlockApp(data.appHtml,data.token);
     }catch{
-      setMsg(authMsg,"Could not reach auth server. Open via the Netlify URL or run `netlify dev`.");
+      setMsg(authMsg,"Could not connect. Please check your internet connection.");
     }finally{
       btn.disabled=false;
     }
@@ -223,15 +243,24 @@ function initAuthGate(){
     }
   };
 
-  const savedToken=sessionStorage.getItem(TOKEN_KEY);
+  const savedToken=sessionStorage.getItem(TOKEN_KEY)||(IS_APP?localStorage.getItem(TOKEN_KEY):null);
+  const offlineHtml=IS_APP?localStorage.getItem(HTML_KEY):null;
   if(savedToken){
     gate.classList.add("auth-checking");
     postAuth({action:"verify",token:savedToken})
       .then(data=>{
         if(data.ok)unlockApp(data.appHtml,savedToken);
-        else{sessionStorage.removeItem(TOKEN_KEY);gate.classList.remove("auth-checking")}
+        else{
+          sessionStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(HTML_KEY);
+          gate.classList.remove("auth-checking");
+        }
       })
-      .catch(()=>gate.classList.remove("auth-checking"));
+      .catch(()=>{
+        if(offlineHtml)unlockApp(offlineHtml,savedToken);
+        else gate.classList.remove("auth-checking");
+      });
   }
 }
 

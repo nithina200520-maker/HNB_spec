@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Halarshi" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/bg_night</item>
+        <item name="android:statusBarColor">@color/bg_night</item>
+        <item name="android:navigationBarColor">@color/bg_night</item>
+    </style>
+
+    <color name="bg_night">#0a0520</color>
+</resources>

@@ -6,13 +6,29 @@ const STORE_NAME = "halarshi-auth";
 const RECORD_KEY = "password_record";
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
 const FAIL_DELAY_MS = 450;
+const ALLOWED_ORIGINS = new Set([
+  "https://halarshianu.netlify.app",
+  "https://appassets.androidplatform.net",
+]);
 
-function jsonResponse(payload, status = 200) {
+function corsHeaders(req) {
+  const origin = req?.headers?.get("origin") || "";
+  if (!ALLOWED_ORIGINS.has(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+function jsonResponse(payload, status = 200, req = null) {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...corsHeaders(req),
     },
   });
 }
@@ -99,17 +115,17 @@ export function createAuthHandler({
 } = {}) {
   return async function authHandler(req) {
     if (req.method === "OPTIONS") {
-      return new Response(null, { status: 204 });
+      return new Response(null, { status: 204, headers: corsHeaders(req) });
     }
     if (req.method !== "POST") {
-      return jsonResponse({ ok: false, error: "Method not allowed." }, 405);
+      return jsonResponse({ ok: false, error: "Method not allowed." }, 405, req);
     }
 
     let body;
     try {
       body = await req.json();
     } catch {
-      return jsonResponse({ ok: false, error: "Invalid request payload." }, 400);
+      return jsonResponse({ ok: false, error: "Invalid request payload." }, 400, req);
     }
 
     const env = getEnv();
@@ -123,7 +139,8 @@ export function createAuthHandler({
           error:
             "Server setup incomplete: add ADMIN_SECRET_KEY (and optionally SITE_PASSWORD) in Netlify Environment variables and redeploy.",
         },
-        503
+        503,
+        req
       );
     }
 
@@ -134,7 +151,7 @@ export function createAuthHandler({
     if (action === "login") {
       const password = typeof body.password === "string" ? body.password.trim() : "";
       if (!password) {
-        return jsonResponse({ ok: false, error: "Please enter the password." }, 400);
+        return jsonResponse({ ok: false, error: "Please enter the password." }, 400, req);
       }
 
       const record = await readPasswordRecord(store);
@@ -146,7 +163,8 @@ export function createAuthHandler({
             error:
               "No password is set yet. Click 'Admin: Set / Forgot Password' below and use your Admin Secret Key.",
           },
-          403
+          403,
+          req
         );
       }
 
@@ -157,24 +175,24 @@ export function createAuthHandler({
 
       if (!valid) {
         await sleep(failDelayMs);
-        return jsonResponse({ ok: false, error: "Incorrect password. Please try again." }, 401);
+        return jsonResponse({ ok: false, error: "Incorrect password. Please try again." }, 401, req);
       }
 
       const token = signToken(currentVersion, signingKey);
-      return jsonResponse({ ok: true, token, appHtml: SURPRISE_HTML });
+      return jsonResponse({ ok: true, token, appHtml: SURPRISE_HTML }, 200, req);
     }
 
     if (action === "verify") {
       const token = body?.token;
       const record = await readPasswordRecord(store);
       if (!record && !initialPassword) {
-        return jsonResponse({ ok: false }, 401);
+        return jsonResponse({ ok: false }, 401, req);
       }
       const currentVersion = record ? record.version : 1;
       if (!verifyToken(token, currentVersion, signingKey)) {
-        return jsonResponse({ ok: false }, 401);
+        return jsonResponse({ ok: false }, 401, req);
       }
-      return jsonResponse({ ok: true, appHtml: SURPRISE_HTML });
+      return jsonResponse({ ok: true, appHtml: SURPRISE_HTML }, 200, req);
     }
 
     if (action === "reset") {
@@ -182,16 +200,17 @@ export function createAuthHandler({
       const newPassword = typeof body.newPassword === "string" ? body.newPassword.trim() : "";
 
       if (!secretKey) {
-        return jsonResponse({ ok: false, error: "Please enter your Admin Secret Key." }, 400);
+        return jsonResponse({ ok: false, error: "Please enter your Admin Secret Key." }, 400, req);
       }
       if (!safeEqual(secretKey, adminSecret)) {
         await sleep(failDelayMs);
-        return jsonResponse({ ok: false, error: "Invalid Admin Secret Key." }, 403);
+        return jsonResponse({ ok: false, error: "Invalid Admin Secret Key." }, 403, req);
       }
       if (newPassword.length < 4) {
         return jsonResponse(
           { ok: false, error: "New password must be at least 4 characters." },
-          400
+          400,
+          req
         );
       }
 
@@ -210,10 +229,10 @@ export function createAuthHandler({
       return jsonResponse({
         ok: true,
         message: "Password updated! Enter your new password to unlock.",
-      });
+      }, 200, req);
     }
 
-    return jsonResponse({ ok: false, error: "Unknown action." }, 400);
+    return jsonResponse({ ok: false, error: "Unknown action." }, 400, req);
   };
 }
 
