@@ -102,3 +102,30 @@ body{position:relative;height:100%;overflow:hidden;background:radial-gradient(el
 .celebrity-url{flex:1;min-width:0;overflow-wrap:anywhere;font-family:"Merriweather",Georgia,serif;font-size:clamp(17px,4vw,25px)}
 .celebrity-arrow{font-size:26px;color:var(--gold)}
 @keyframes celeb-float{50%{transform:translateY(-7px)}}
+
+/* Auth Login & Admin Secret Key Gate */
+.mu{display:inline-flex;align-items:center;justify-content:center}
+.lockbtn{right:62px}
+.auth-gate{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(ellipse at 50% 35%,rgba(43,13,79,.84),rgba(10,5,32,.95) 75%);backdrop-filter:blur(8px);transition:opacity .6s,visibility .6s}
+.auth-gate.auth-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.auth-gate.auth-checking .auth-card{opacity:0;transform:scale(.98)}
+.auth-card{width:min(92vw,420px);padding:clamp(24px,5vw,34px) clamp(20px,5vw,30px);border-radius:24px;border:1px solid rgba(255,210,122,.72);background:linear-gradient(155deg,rgba(43,13,79,.88),rgba(16,7,44,.94));box-shadow:0 0 36px rgba(255,170,110,.35),0 0 90px rgba(255,79,147,.25);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;transition:opacity .3s,transform .3s}
+.auth-sub{font-size:clamp(16px,4vw,20px);font-style:italic;letter-spacing:.08em;color:var(--gold);text-shadow:0 0 14px rgba(255,200,120,.6)}
+.auth-title{font-size:clamp(46px,12vw,68px);margin-bottom:2px}
+.auth-form{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.auth-form[hidden]{display:none}
+.auth-desc{font-size:clamp(16px,3.8vw,19px);line-height:1.35;color:#ffe9cb;max-width:30ch;margin-bottom:2px}
+.field-wrap{position:relative;width:100%}
+.auth-input{width:100%;min-height:48px;padding:11px 46px 11px 16px;border-radius:14px;border:1px solid rgba(255,210,122,.55);background:rgba(10,5,32,.65);color:var(--cream);font-family:"Merriweather",Georgia,serif;font-size:16px;outline:none;transition:border-color .2s,box-shadow .2s}
+.auth-input::placeholder{color:rgba(255,244,227,.5)}
+.auth-input:focus{border-color:var(--gold);box-shadow:0 0 18px rgba(255,210,122,.35)}
+.eye-btn{position:absolute;top:50%;right:8px;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--gold);font-size:17px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;opacity:.8}
+.eye-btn:hover{opacity:1;background:rgba(255,210,122,.12)}
+.auth-msg{min-height:1.3em;font-family:"Merriweather",Georgia,serif;font-size:13px;line-height:1.4;color:#ff9ec7}
+.auth-msg.ok{color:#9effc9}
+.auth-submit{width:100%;min-height:48px;font-weight:700}
+.auth-submit:disabled{opacity:.65;cursor:wait;transform:none}
+.auth-actions{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
+.auth-link{background:none;border:0;padding:6px 10px;color:var(--gold);font:inherit;font-size:16px;text-decoration:underline;text-underline-offset:4px;cursor:pointer;opacity:.88;transition:opacity .2s}
+.auth-link:hover{opacity:1}
+

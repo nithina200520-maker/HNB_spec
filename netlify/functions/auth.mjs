@@ -1,0 +1,220 @@
+import crypto from "node:crypto";
+import { getStore } from "@netlify/blobs";
+import { SURPRISE_HTML } from "./surprise-markup.mjs";
+
+const STORE_NAME = "halarshi-auth";
+const RECORD_KEY = "password_record";
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
+const FAIL_DELAY_MS = 450;
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function sha256(value) {
+  return crypto.createHash("sha256").update(value, "utf8").digest();
+}
+
+function safeEqual(a, b) {
+  return crypto.timingSafeEqual(sha256(a), sha256(b));
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+
+function verifyScrypt(password, record) {
+  if (!record || typeof record.salt !== "string" || typeof record.hash !== "string") {
+    return false;
+  }
+  const actual = crypto.scryptSync(password, record.salt, 64);
+  const expected = Buffer.from(record.hash, "hex");
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+
+function deriveSigningKey(adminSecret) {
+  return crypto.createHmac("sha256", adminSecret).update("halarshi-session-key").digest();
+}
+
+function signToken(version, signingKey) {
+  const payload = Buffer.from(
+    JSON.stringify({ v: version, exp: Date.now() + TOKEN_TTL_MS }),
+    "utf8"
+  ).toString("base64url");
+  const sig = crypto.createHmac("sha256", signingKey).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token, expectedVersion, signingKey) {
+  if (typeof token !== "string") return false;
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+  const [payloadB64, sigB64] = parts;
+  const expectedSig = crypto
+    .createHmac("sha256", signingKey)
+    .update(payloadB64)
+    .digest("base64url");
+  if (!safeEqual(sigB64, expectedSig)) return false;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    return (
+      typeof parsed.v === "number" &&
+      parsed.v === expectedVersion &&
+      typeof parsed.exp === "number" &&
+      parsed.exp > Date.now()
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function sleep(ms) {
+  if (ms > 0) {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+}
+
+async function readPasswordRecord(store) {
+  try {
+    return (await store.get(RECORD_KEY, { type: "json" })) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates the auth handler with injectable store/env/delay for testability.
+ */
+export function createAuthHandler({
+  getAuthStore = () => getStore({ name: STORE_NAME, consistency: "strong" }),
+  getEnv = () => process.env,
+  failDelayMs = FAIL_DELAY_MS,
+} = {}) {
+  return async function authHandler(req) {
+    if (req.method === "OPTIONS") {
+      return new Response(null, { status: 204 });
+    }
+    if (req.method !== "POST") {
+      return jsonResponse({ ok: false, error: "Method not allowed." }, 405);
+    }
+
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return jsonResponse({ ok: false, error: "Invalid request payload." }, 400);
+    }
+
+    const env = getEnv();
+    const adminSecret = typeof env.ADMIN_SECRET_KEY === "string" ? env.ADMIN_SECRET_KEY.trim() : "";
+    const initialPassword = typeof env.SITE_PASSWORD === "string" ? env.SITE_PASSWORD.trim() : "";
+
+    if (!adminSecret) {
+      return jsonResponse(
+        {
+          ok: false,
+          error:
+            "Server setup incomplete: add ADMIN_SECRET_KEY (and optionally SITE_PASSWORD) in Netlify Environment variables and redeploy.",
+        },
+        503
+      );
+    }
+
+    const store = getAuthStore();
+    const signingKey = deriveSigningKey(adminSecret);
+    const action = body?.action;
+
+    if (action === "login") {
+      const password = typeof body.password === "string" ? body.password.trim() : "";
+      if (!password) {
+        return jsonResponse({ ok: false, error: "Please enter the password." }, 400);
+      }
+
+      const record = await readPasswordRecord(store);
+      if (!record && !initialPassword) {
+        return jsonResponse(
+          {
+            ok: false,
+            needsSetup: true,
+            error:
+              "No password is set yet. Click 'Admin: Set / Forgot Password' below and use your Admin Secret Key.",
+          },
+          403
+        );
+      }
+
+      const currentVersion = record ? record.version : 1;
+      const valid = record
+        ? verifyScrypt(password, record)
+        : safeEqual(password, initialPassword);
+
+      if (!valid) {
+        await sleep(failDelayMs);
+        return jsonResponse({ ok: false, error: "Incorrect password. Please try again." }, 401);
+      }
+
+      const token = signToken(currentVersion, signingKey);
+      return jsonResponse({ ok: true, token, appHtml: SURPRISE_HTML });
+    }
+
+    if (action === "verify") {
+      const token = body?.token;
+      const record = await readPasswordRecord(store);
+      if (!record && !initialPassword) {
+        return jsonResponse({ ok: false }, 401);
+      }
+      const currentVersion = record ? record.version : 1;
+      if (!verifyToken(token, currentVersion, signingKey)) {
+        return jsonResponse({ ok: false }, 401);
+      }
+      return jsonResponse({ ok: true, appHtml: SURPRISE_HTML });
+    }
+
+    if (action === "reset") {
+      const secretKey = typeof body.secretKey === "string" ? body.secretKey.trim() : "";
+      const newPassword = typeof body.newPassword === "string" ? body.newPassword.trim() : "";
+
+      if (!secretKey) {
+        return jsonResponse({ ok: false, error: "Please enter your Admin Secret Key." }, 400);
+      }
+      if (!safeEqual(secretKey, adminSecret)) {
+        await sleep(failDelayMs);
+        return jsonResponse({ ok: false, error: "Invalid Admin Secret Key." }, 403);
+      }
+      if (newPassword.length < 4) {
+        return jsonResponse(
+          { ok: false, error: "New password must be at least 4 characters." },
+          400
+        );
+      }
+
+      const existing = await readPasswordRecord(store);
+      const nextVersion = (existing?.version || 1) + 1;
+      const salt = crypto.randomBytes(16).toString("hex");
+      const hash = hashPassword(newPassword, salt);
+
+      await store.setJSON(RECORD_KEY, {
+        salt,
+        hash,
+        version: nextVersion,
+        updatedAt: new Date().toISOString(),
+      });
+
+      return jsonResponse({
+        ok: true,
+        message: "Password updated! Enter your new password to unlock.",
+      });
+    }
+
+    return jsonResponse({ ok: false, error: "Unknown action." }, 400);
+  };
+}
+
+export default createAuthHandler();
