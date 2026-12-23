@@ -80,8 +80,10 @@ function initSurpriseApp(){
   function releaseVideo(v){
     v.pause();
     v.hidden=true;
-    v.removeAttribute("src");
-    v.load();
+    if(v.hasAttribute("src")){
+      v.removeAttribute("src");
+      v.load();
+    }
   }
   function pickVid(which,autoplay=false){
     clearTimeout(retryTimer);
@@ -125,6 +127,8 @@ function initSurpriseApp(){
   $("#v2btn").onclick=()=>pickVid(2,true);
   [vid,vid2].forEach((el,idx)=>{
     const num=idx+1;
+    el.onloadstart=()=>{if(onFilmSlide&&currentVid===num&&el.readyState<2)$("#vidhint").textContent="Loading video..."};
+    el.oncanplay=()=>{if(onFilmSlide&&currentVid===num&&!el.paused)$("#vidhint").textContent=VID_META[num].hint};
     el.onplay=()=>{bgm.pause();if(onFilmSlide&&currentVid===num)$("#vidhint").textContent=VID_META[num].hint};
     el.onwaiting=()=>{if(onFilmSlide&&currentVid===num)$("#vidhint").textContent="Loading video..."};
     el.onplaying=()=>{if(onFilmSlide&&currentVid===num)$("#vidhint").textContent=VID_META[num].hint};
@@ -253,7 +257,7 @@ function checkAppUpdate(){
       const latest=Number(data?.latestVersionCode||0);
       if(!data?.ok||latest<=APP_VERSION)return;
       const verLabel=data.latestVersionName?`v${data.latestVersionName}`:"the latest version";
-      $("#updateDesc").textContent=`Update to ${verLabel} for smooth, continuous offline video playback. Your password stays the same.`;
+      $("#updateDesc").textContent=`Update to ${verLabel} for instant offline video playback. Your password stays the same.`;
       const apkUrl=data.apkUrl||"https://github.com/nithina200520-maker/HNB_spec/releases/latest/download/Halarshi.apk";
       $("#updateAppBtn").onclick=()=>{
         if(window.AndroidShare?.openUpdateUrl)window.AndroidShare.openUpdateUrl(apkUrl);

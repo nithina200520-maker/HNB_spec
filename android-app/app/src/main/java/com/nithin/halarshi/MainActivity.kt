@@ -61,16 +61,16 @@ class MainActivity : AppCompatActivity() {
                     info.versionCode
                 }
             } catch (_: Exception) {
-                3
+                4
             }
         }
 
         @JavascriptInterface
         fun getVersionName(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.3"
             } catch (_: Exception) {
-                "1.2"
+                "1.3"
             }
         }
 
@@ -271,7 +271,9 @@ class MainActivity : AppCompatActivity() {
                 return null
             }
 
-            val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
+            val rangeHeader = request.requestHeaders.entries
+                .firstOrNull { it.key.equals("range", ignoreCase = true) }
+                ?.value
             if (rangeHeader == null || !rangeHeader.startsWith("bytes=")) {
                 val stream = afd.createInputStream()
                 val headers = mapOf(

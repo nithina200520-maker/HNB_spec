@@ -6,8 +6,8 @@ const STORE_NAME = "halarshi-auth";
 const RECORD_KEY = "password_record";
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
 const FAIL_DELAY_MS = 450;
-const LATEST_APP_VERSION_CODE = 3;
-const LATEST_APP_VERSION_NAME = "1.2";
+const LATEST_APP_VERSION_CODE = 4;
+const LATEST_APP_VERSION_NAME = "1.3";
 const LATEST_APK_URL =
   "https://github.com/nithina200520-maker/HNB_spec/releases/latest/download/Halarshi.apk";
 const ANDROID_APP_ORIGIN = "https://appassets.androidplatform.net";
@@ -20,7 +20,7 @@ const LEGACY_APP_UPDATE_HTML = `<div id="appUpdateGate" class="auth-gate" role="
   <div class="auth-card">
     <div class="auth-sub">App Update Available</div>
     <h2 class="nm auth-title" id="updateTitle">Halarshi</h2>
-    <p class="auth-desc">Update to v${LATEST_APP_VERSION_NAME} for smooth, continuous offline video playback. Your password stays the same.</p>
+    <p class="auth-desc">Update to v${LATEST_APP_VERSION_NAME} for instant offline video playback. If Android says "package conflicts with an existing package", uninstall this old app once first, then install the downloaded Halarshi.apk (your password stays the same).</p>
     <div class="auth-actions" style="margin-top:4px;">
       <a class="btn auth-submit" href="${LATEST_APK_URL}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">Update App ✦</a>
       <button class="auth-link" type="button" onclick="var g=document.getElementById('appUpdateGate');if(g)g.remove();">Continue →</button>

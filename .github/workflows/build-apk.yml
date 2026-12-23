@@ -63,6 +63,23 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
 
+      - name: Configure optional release keystore from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "${RUNNER_TEMP}/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.keystore"
+              echo "ANDROID_KEYSTORE_PASSWORD=${KEYSTORE_PASS}"
+              echo "ANDROID_KEY_ALIAS=${KEY_ALIAS}"
+              echo "ANDROID_KEY_PASSWORD=${KEY_PASS}"
+            } >> "$GITHUB_ENV"
+          fi
+
       - name: Build release APK
         working-directory: android-app
         run: gradle assembleRelease --no-daemon
@@ -80,10 +97,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.2 >/dev/null 2>&1; then
-            gh release upload v1.2 Halarshi.apk --clobber
+          if gh release view v1.3 >/dev/null 2>&1; then
+            gh release upload v1.3 Halarshi.apk --clobber
           else
-            gh release create v1.2 Halarshi.apk \
-              --title "Halarshi App v1.2" \
-              --notes "Fixed offline MP4 video streaming (faststart + O(1) range handling), continuous two-video session playback, and in-app update prompt."
+            gh release create v1.3 Halarshi.apk \
+              --title "Halarshi App v1.3" \
+              --notes "Interleaved faststart MP4 video for instant offline playback and clearer update guidance for legacy v1.0/v1.1 installs."
           fi
