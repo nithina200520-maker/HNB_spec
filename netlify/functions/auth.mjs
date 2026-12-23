@@ -20,7 +20,7 @@ const LEGACY_APP_UPDATE_HTML = `<div id="appUpdateGate" class="auth-gate" role="
   <div class="auth-card">
     <div class="auth-sub">App Update Available</div>
     <h2 class="nm auth-title" id="updateTitle">Halarshi</h2>
-    <p class="auth-desc">Update to v${LATEST_APP_VERSION_NAME} for instant offline video playback. If Android says "package conflicts with an existing package", uninstall this old app once first, then install the downloaded Halarshi.apk (your password stays the same).</p>
+    <p class="auth-desc">Update to v${LATEST_APP_VERSION_NAME} for smooth, continuous offline video playback. Your password stays the same.</p>
     <div class="auth-actions" style="margin-top:4px;">
       <a class="btn auth-submit" href="${LATEST_APK_URL}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">Update App ✦</a>
       <button class="auth-link" type="button" onclick="var g=document.getElementById('appUpdateGate');if(g)g.remove();">Continue →</button>
