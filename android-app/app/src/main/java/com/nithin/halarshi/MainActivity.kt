@@ -2,7 +2,10 @@ package com.nithin.halarshi
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
 import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.JavascriptInterface
@@ -19,11 +22,15 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var fullscreenContainer: FrameLayout
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     inner class AndroidShare {
         @JavascriptInterface
@@ -42,6 +49,42 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(intent, "Share Halarshi App"))
             }
         }
+
+        @JavascriptInterface
+        fun getVersionCode(): Int {
+            return try {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode.toInt()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode
+                }
+            } catch (_: Exception) {
+                3
+            }
+        }
+
+        @JavascriptInterface
+        fun getVersionName(): String {
+            return try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2"
+            } catch (_: Exception) {
+                "1.2"
+            }
+        }
+
+        @JavascriptInterface
+        fun openUpdateUrl(url: String) {
+            val target = url.ifBlank {
+                "https://github.com/nithina200520-maker/HNB_spec/releases/latest/download/Halarshi.apk"
+            }
+            runOnUiThread {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                }
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -57,8 +100,12 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
+        fullscreenContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+        }
+
         webView = WebView(this).apply {
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(Color.parseColor("#0a0520"))
             settings.apply {
                 javaScriptEnabled = true
@@ -69,7 +116,29 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
             }
             addJavascriptInterface(AndroidShare(), "AndroidShare")
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view == null) return
+                    if (customView != null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    customView = view
+                    customViewCallback = callback
+                    fullscreenContainer.removeAllViews()
+                    fullscreenContainer.addView(
+                        view,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    fullscreenContainer.visibility = View.VISIBLE
+                    webView.visibility = View.GONE
+                }
+
+                override fun onHideCustomView() = hideCustomView()
+            }
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(
                     view: WebView,
@@ -77,7 +146,8 @@ class MainActivity : AppCompatActivity() {
                 ): WebResourceResponse? {
                     val path = request.url.path ?: return null
                     if (path.startsWith("/assets/www/") &&
-                        (path.endsWith(".mp4") || path.endsWith(".mp3"))
+                        (path.endsWith(".mp4", ignoreCase = true) ||
+                            path.endsWith(".mp3", ignoreCase = true))
                     ) {
                         return serveRangeAsset(path.removePrefix("/assets/"), request)
                     }
@@ -89,7 +159,9 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest
                 ): Boolean {
                     if (request.url.host != "appassets.androidplatform.net") {
-                        startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                        }
                         return true
                     }
                     return false
@@ -101,6 +173,13 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#0a0520"))
             addView(
                 webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(
+                fullscreenContainer,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
@@ -127,58 +206,150 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (customView != null) {
+                    hideCustomView()
+                    return
+                }
                 if (webView.canGoBack()) webView.goBack() else finish()
             }
         })
+    }
+
+    private fun hideCustomView() {
+        val activeView = customView ?: return
+        fullscreenContainer.removeView(activeView)
+        fullscreenContainer.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        customView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+    }
+
+    private fun rangeNotSatisfiable(mime: String, total: Long): WebResourceResponse {
+        val headers = mapOf(
+            "Accept-Ranges" to "bytes",
+            "Content-Range" to "bytes */$total",
+            "Content-Length" to "0",
+            "Cache-Control" to "no-store"
+        )
+        return WebResourceResponse(
+            mime,
+            null,
+            416,
+            "Range Not Satisfiable",
+            headers,
+            ByteArrayInputStream(ByteArray(0))
+        )
+    }
+
+    private fun skipFully(stream: InputStream, bytesToSkip: Long) {
+        var remaining = bytesToSkip
+        val scratch = ByteArray(16 * 1024)
+        while (remaining > 0) {
+            val skipped = stream.skip(remaining)
+            if (skipped > 0) {
+                remaining -= skipped
+            } else {
+                val read = stream.read(scratch, 0, minOf(scratch.size.toLong(), remaining).toInt())
+                if (read == -1) break
+                remaining -= read.toLong()
+            }
+        }
     }
 
     private fun serveRangeAsset(
         assetPath: String,
         request: WebResourceRequest
     ): WebResourceResponse? {
+        var afd: AssetFileDescriptor? = null
         return try {
-            val mime = if (assetPath.endsWith(".mp4")) "video/mp4" else "audio/mpeg"
-            val afd = assets.openFd(assetPath)
+            val mime = if (assetPath.endsWith(".mp4", ignoreCase = true)) "video/mp4" else "audio/mpeg"
+            afd = assets.openFd(assetPath)
             val total = afd.declaredLength
-            val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
-
-            if (rangeHeader == null || !rangeHeader.startsWith("bytes=")) {
-                val headers = mapOf(
-                    "Accept-Ranges" to "bytes",
-                    "Content-Length" to total.toString()
-                )
-                return WebResourceResponse(mime, null, 200, "OK", headers, afd.createInputStream())
+            if (total <= 0L) {
+                afd.close()
+                return null
             }
 
-            val parts = rangeHeader.removePrefix("bytes=").split("-")
-            val start = if (parts[0].isNotEmpty()) parts[0].toLong() else (total - parts[1].toLong()).coerceAtLeast(0)
-            val end = if (parts.size > 1 && parts[1].isNotEmpty()) parts[1].toLong().coerceAtMost(total - 1) else total - 1
-            val length = (end - start) + 1
+            val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
+            if (rangeHeader == null || !rangeHeader.startsWith("bytes=")) {
+                val stream = afd.createInputStream()
+                val headers = mapOf(
+                    "Accept-Ranges" to "bytes",
+                    "Content-Length" to total.toString(),
+                    "Cache-Control" to "no-store"
+                )
+                return WebResourceResponse(mime, null, 200, "OK", headers, BoundedStream(stream, total))
+            }
 
-            val stream = afd.createInputStream()
-            var remaining = start
-            while (remaining > 0) {
-                val skipped = stream.skip(remaining)
-                if (skipped <= 0) {
-                    if (stream.read() == -1) break
-                    remaining--
-                } else {
-                    remaining -= skipped
+            val spec = rangeHeader.removePrefix("bytes=").substringBefore(",").trim()
+            val dashIdx = spec.indexOf('-')
+            if (dashIdx < 0) {
+                afd.close()
+                return rangeNotSatisfiable(mime, total)
+            }
+
+            val startPart = spec.substring(0, dashIdx).trim()
+            val endPart = spec.substring(dashIdx + 1).trim()
+
+            val start: Long
+            val end: Long
+            if (startPart.isEmpty()) {
+                val suffix = endPart.toLongOrNull() ?: run {
+                    afd.close()
+                    return rangeNotSatisfiable(mime, total)
                 }
+                if (suffix <= 0L) {
+                    afd.close()
+                    return rangeNotSatisfiable(mime, total)
+                }
+                start = (total - suffix).coerceAtLeast(0L)
+                end = total - 1L
+            } else {
+                start = startPart.toLongOrNull() ?: run {
+                    afd.close()
+                    return rangeNotSatisfiable(mime, total)
+                }
+                end = if (endPart.isEmpty()) {
+                    total - 1L
+                } else {
+                    (endPart.toLongOrNull() ?: run {
+                        afd.close()
+                        return rangeNotSatisfiable(mime, total)
+                    }).coerceAtMost(total - 1L)
+                }
+            }
+
+            if (start < 0L || start >= total || end < start) {
+                afd.close()
+                return rangeNotSatisfiable(mime, total)
+            }
+
+            val length = (end - start) + 1L
+            val stream = afd.createInputStream()
+            try {
+                skipFully(stream, start)
+            } catch (e: Exception) {
+                runCatching { stream.close() }
+                throw e
             }
 
             val headers = mapOf(
                 "Accept-Ranges" to "bytes",
                 "Content-Range" to "bytes $start-$end/$total",
-                "Content-Length" to length.toString()
+                "Content-Length" to length.toString(),
+                "Cache-Control" to "no-store"
             )
             WebResourceResponse(mime, null, 206, "Partial Content", headers, BoundedStream(stream, length))
         } catch (_: Exception) {
+            runCatching { afd?.close() }
             null
         }
     }
 
     private class BoundedStream(private val wrapped: InputStream, private var left: Long) : InputStream() {
+        override fun available(): Int = minOf(wrapped.available().toLong(), left).toInt().coerceAtLeast(0)
+
         override fun read(): Int {
             if (left <= 0) return -1
             val b = wrapped.read()
@@ -191,6 +362,13 @@ class MainActivity : AppCompatActivity() {
             val r = wrapped.read(b, off, minOf(len.toLong(), left).toInt())
             if (r > 0) left -= r.toLong()
             return r
+        }
+
+        override fun skip(n: Long): Long {
+            if (n <= 0 || left <= 0) return 0
+            val s = wrapped.skip(minOf(n, left))
+            if (s > 0) left -= s
+            return s
         }
 
         override fun close() = wrapped.close()

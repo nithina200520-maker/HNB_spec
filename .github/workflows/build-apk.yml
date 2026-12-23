@@ -7,6 +7,7 @@ on:
     paths:
       - 'android-app/**'
       - '.github/workflows/build-apk.yml'
+      - 'scripts/faststart-mp4.mjs'
       - 'index.html'
       - 'style.css'
       - 'script.js'
@@ -28,10 +29,17 @@ jobs:
         with:
           lfs: true
 
-      - name: Bundle web app and media into Android assets
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Bundle web app and faststart media into Android assets
         run: |
           mkdir -p android-app/app/src/main/assets/www
-          cp index.html style.css script.js Dilruba_Dilnasheen.mp3 bro-sis.mp4 nithu.mp4 android-app/app/src/main/assets/www/
+          cp index.html style.css script.js Dilruba_Dilnasheen.mp3 android-app/app/src/main/assets/www/
+          node scripts/faststart-mp4.mjs bro-sis.mp4 android-app/app/src/main/assets/www/bro-sis.mp4
+          node scripts/faststart-mp4.mjs nithu.mp4 android-app/app/src/main/assets/www/nithu.mp4
           cp -r images android-app/app/src/main/assets/www/
           test "$(wc -c < android-app/app/src/main/assets/www/bro-sis.mp4)" -gt 1000000
           test "$(wc -c < android-app/app/src/main/assets/www/nithu.mp4)" -gt 1000000
@@ -48,6 +56,12 @@ jobs:
           gradle-version: '8.9'
           validate-wrappers: false
           cache-provider: basic
+
+      - name: Cache Android debug keystore for consistent in-place updates
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
 
       - name: Build release APK
         working-directory: android-app
@@ -66,10 +80,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.1 >/dev/null 2>&1; then
-            gh release upload v1.1 Halarshi.apk --clobber
+          if gh release view v1.2 >/dev/null 2>&1; then
+            gh release upload v1.2 Halarshi.apk --clobber
           else
-            gh release create v1.1 Halarshi.apk \
-              --title "Halarshi App v1.1" \
-              --notes "Improved mobile layout, Android system bar insets, and offline bundled media."
+            gh release create v1.2 Halarshi.apk \
+              --title "Halarshi App v1.2" \
+              --notes "Fixed offline MP4 video streaming (faststart + O(1) range handling), continuous two-video session playback, and in-app update prompt."
           fi

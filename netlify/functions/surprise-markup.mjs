@@ -58,9 +58,9 @@ export const SURPRISE_HTML = `<audio id="bgm" src="Dilruba_Dilnasheen.mp3" loop 
         <button class="btn on" id="v1btn" type="button">Bro–Sis Film</button>
         <button class="btn b2" id="v2btn" type="button">Nithu Film</button>
       </div>
-      <video id="film" src="bro-sis.mp4" playsinline controls preload="metadata"></video>
-      <video id="film2" src="nithu.mp4" playsinline controls preload="metadata" hidden></video>
-      <p class="hint" id="vidhint">Press play</p>
+      <video id="film" src="bro-sis.mp4" playsinline controls preload="none"></video>
+      <video id="film2" src="nithu.mp4" playsinline controls preload="none" hidden></video>
+      <p class="hint" id="vidhint">Playing continuously — tap to switch</p>
       <p class="hint viddate" id="viddate">28 Aug 2026</p>
     </div>
     <div class="bond-col">

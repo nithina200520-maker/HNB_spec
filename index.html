@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Halarshi — A Little Surprise</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Great+Vibes&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <canvas id="sky"></canvas>
@@ -49,8 +49,20 @@
   </div>
 </div>
 
+<div id="updateGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="updateTitle" hidden>
+  <div class="auth-card">
+    <div class="auth-sub">App Update Available</div>
+    <h2 class="nm auth-title" id="updateTitle">Halarshi</h2>
+    <p class="auth-desc" id="updateDesc">A new update is ready with smooth, continuous offline video playback. Your password stays the same.</p>
+    <div class="auth-actions">
+      <button class="btn auth-submit" id="updateAppBtn" type="button">Update App ✦</button>
+      <button class="auth-link" id="continueAppBtn" type="button">Continue →</button>
+    </div>
+  </div>
+</div>
+
 <div id="appRoot"></div>
 
-<script src="script.js?v=23"></script>
+<script src="script.js?v=24"></script>
 </body>
 </html>

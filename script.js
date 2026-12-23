@@ -17,6 +17,7 @@ const SIS=[
 
 const $=s=>document.querySelector(s);
 const IS_APP=location.hostname==="appassets.androidplatform.net"||!!window.AndroidShare;
+const APP_VERSION=window.AndroidShare?.getVersionCode?Number(window.AndroidShare.getVersionCode()):0;
 const AUTH_URL=IS_APP?"https://halarshianu.netlify.app/.netlify/functions/auth":"/.netlify/functions/auth";
 const TOKEN_KEY="halarshi_auth_token";
 const HTML_KEY="halarshi_app_html";
@@ -60,24 +61,87 @@ function initSurpriseApp(){
   $("#stage").addEventListener("pointerdown",e=>{drag=true;lx=e.clientX});
 
   const bgm=$("#bgm"),vid=$("#film"),vid2=$("#film2");
+  const VID_META={
+    1:{src:"bro-sis.mp4",hint:"Bro–Sis Film — playing continuously",date:"28 Aug 2026"},
+    2:{src:"nithu.mp4",hint:"Nithu Film — playing continuously",date:"14 Nov 2026"}
+  };
+  let currentVid=1,onFilmSlide=false,switchingVid=false,retryTimer=null;
   bgm.volume=.9;vid.volume=.8;vid2.volume=.8;
-  function play(){bgm.muted=muted;bgm.play().catch(()=>{})}
 
-  function pickVid(which){
+  function syncMute(){
+    bgm.muted=muted;vid.muted=muted;vid2.muted=muted;
+    $("#mu").style.opacity=muted?.45:1;
+  }
+  function play(){
+    if(onFilmSlide&&(!vid.paused||!vid2.paused))return;
+    bgm.muted=muted;
+    bgm.play().catch(()=>{});
+  }
+  function releaseVideo(v){
+    v.pause();
+    v.hidden=true;
+    v.removeAttribute("src");
+    v.load();
+  }
+  function pickVid(which,autoplay=false){
+    clearTimeout(retryTimer);
+    switchingVid=true;
+    currentVid=which;
     const on=which===1?vid:vid2,off=which===1?vid2:vid;
-    off.pause();off.hidden=true;
+    releaseVideo(off);
     on.hidden=false;
+    on.muted=muted;
+    on.preload="auto";
+    const meta=VID_META[which];
     $("#v1btn").classList.toggle("on",which===1);
     $("#v2btn").classList.toggle("on",which===2);
-    $("#vidhint").textContent=which===2?"Nithu — press play":"Press play";
-    $("#viddate").textContent=which===2?"14 Nov 2026":"28 Aug 2026";
+    $("#vidhint").textContent=meta.hint;
+    $("#viddate").textContent=meta.date;
+    if(on.getAttribute("src")!==meta.src){
+      on.src=meta.src;
+      on.load();
+    }
+    if(autoplay){
+      bgm.pause();
+      const attemptPlay=()=>{
+        if(!onFilmSlide||currentVid!==which||!on.paused)return;
+        on.play().catch(()=>{
+          $("#vidhint").textContent=(which===2?"Nithu — ":"")+"Tap play";
+        });
+      };
+      if(on.readyState>=2)attemptPlay();
+      else{
+        on.addEventListener("canplay",attemptPlay,{once:true});
+        attemptPlay();
+      }
+    }
+    setTimeout(()=>{switchingVid=false;},120);
   }
-  $("#v1btn").onclick=()=>pickVid(1);
-  $("#v2btn").onclick=()=>pickVid(2);
-  vid.onplay=vid2.onplay=()=>bgm.pause();
-  vid.onpause=vid2.onpause=()=>{if(!vid.paused&&!vid2.paused)return;play()};
-  vid.onended=vid2.onended=()=>play();
-  $("#mu").onclick=()=>{muted=!muted;$("#mu").style.opacity=muted?.45:1;vid.muted=muted;vid2.muted=muted;bgm.muted=muted;if(!muted)play()};
+
+  releaseVideo(vid);
+  releaseVideo(vid2);
+
+  $("#v1btn").onclick=()=>pickVid(1,true);
+  $("#v2btn").onclick=()=>pickVid(2,true);
+  [vid,vid2].forEach((el,idx)=>{
+    const num=idx+1;
+    el.onplay=()=>{bgm.pause();if(onFilmSlide&&currentVid===num)$("#vidhint").textContent=VID_META[num].hint};
+    el.onwaiting=()=>{if(onFilmSlide&&currentVid===num)$("#vidhint").textContent="Loading video..."};
+    el.onplaying=()=>{if(onFilmSlide&&currentVid===num)$("#vidhint").textContent=VID_META[num].hint};
+    el.onended=()=>{if(!onFilmSlide||currentVid!==num)return;pickVid(num===1?2:1,true)};
+    el.onerror=()=>{
+      if(!onFilmSlide||currentVid!==num||switchingVid)return;
+      $("#vidhint").textContent="Retrying video...";
+      clearTimeout(retryTimer);
+      retryTimer=setTimeout(()=>{
+        if(!onFilmSlide||currentVid!==num)return;
+        el.src=VID_META[num].src;
+        el.load();
+        el.play().catch(()=>{});
+      },300);
+    };
+  });
+  $("#mu").onclick=()=>{muted=!muted;syncMute();if(!muted&&(!onFilmSlide||(vid.paused&&vid2.paused)))play()};
 
   let bi=0;
   const bimg=$("#bondimg"),bth=$("#bondthought");
@@ -123,10 +187,24 @@ function initSurpriseApp(){
   $("#gbond").addEventListener("pointerup",e=>{if(!gdrag)return;gdrag=false;const dx=e.clientX-gx;if(dx>50)showGal(gmode,GALS[gmode].idx-1);else if(dx<-50)showGal(gmode,GALS[gmode].idx+1)});
   showGal("sis");
 
-  function go(n){sl.forEach((s,i)=>s.classList.toggle("on",i===n));$("#mem").classList.toggle("show",n===1);if(n!==2){vid.pause();vid2.pause()}if(n===1)setTimeout(()=>burst(innerWidth/2,innerHeight*.3,70),500)}
+  function go(n){
+    onFilmSlide=n===2;
+    sl.forEach((s,i)=>s.classList.toggle("on",i===n));
+    $("#mem").classList.toggle("show",n===1);
+    if(onFilmSlide){
+      bgm.pause();
+      pickVid(1,true);
+    }else{
+      clearTimeout(retryTimer);
+      releaseVideo(vid);
+      releaseVideo(vid2);
+      if(document.body.classList.contains("open")&&!muted)play();
+    }
+    if(n===1)setTimeout(()=>burst(innerWidth/2,innerHeight*.3,70),500);
+  }
   $("#tojourney").onclick=()=>{document.body.classList.add("open");go(0);play();burst(innerWidth/2,innerHeight/2,150);[500,1000,1600,2300].forEach(t=>setTimeout(()=>burst(Math.random()*innerWidth,Math.random()*innerHeight*.6,70),t))};
   $("#to2").onclick=()=>go(1);$("#to1").onclick=()=>go(0);$("#to3").onclick=()=>go(2);$("#tofilm").onclick=()=>go(2);$("#to2b").onclick=()=>go(1);$("#to4").onclick=()=>go(3);$("#to1c").onclick=()=>go(0);
-  $("#wishbtn").onclick=()=>{vid.pause();vid2.pause();muted=false;vid.muted=false;vid2.muted=false;$("#mu").style.opacity=1;play();[0,300,700,1100].forEach(t=>setTimeout(()=>burst(Math.random()*innerWidth,Math.random()*innerHeight*.7,90),t))};
+  $("#wishbtn").onclick=()=>{vid.pause();vid2.pause();muted=false;syncMute();bgm.play().catch(()=>{});[0,300,700,1100].forEach(t=>setTimeout(()=>burst(Math.random()*innerWidth,Math.random()*innerHeight*.7,90),t))};
   $("#to5").onclick=()=>go(4);$("#to1d").onclick=()=>go(0);
 
   if(window.AndroidShare&&!$("#shareapp")){
@@ -140,7 +218,9 @@ function initSurpriseApp(){
   }
 
   $("#lockbtn").onclick=()=>{
-    bgm.pause();vid.pause();vid2.pause();
+    clearTimeout(retryTimer);
+    onFilmSlide=false;
+    bgm.pause();releaseVideo(vid);releaseVideo(vid2);
     sessionStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(HTML_KEY);
@@ -156,13 +236,37 @@ function initSurpriseApp(){
 }
 
 async function postAuth(payload){
-  const res=await fetch(AUTH_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const body=IS_APP&&APP_VERSION>0?{...payload,appVersion:APP_VERSION}:payload;
+  const res=await fetch(AUTH_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   return res.json();
 }
 
 function setMsg(el,text,isOk=false){el.textContent=text||"";el.classList.toggle("ok",isOk)}
 
+function checkAppUpdate(){
+  if(!IS_APP)return;
+  const updateGate=$("#updateGate");
+  if(!updateGate)return;
+  const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),4500));
+  Promise.race([postAuth({action:"version"}),timeout])
+    .then(data=>{
+      const latest=Number(data?.latestVersionCode||0);
+      if(!data?.ok||latest<=APP_VERSION)return;
+      const verLabel=data.latestVersionName?`v${data.latestVersionName}`:"the latest version";
+      $("#updateDesc").textContent=`Update to ${verLabel} for smooth, continuous offline video playback. Your password stays the same.`;
+      const apkUrl=data.apkUrl||"https://github.com/nithina200520-maker/HNB_spec/releases/latest/download/Halarshi.apk";
+      $("#updateAppBtn").onclick=()=>{
+        if(window.AndroidShare?.openUpdateUrl)window.AndroidShare.openUpdateUrl(apkUrl);
+        else window.open(apkUrl,"_blank","noopener");
+      };
+      $("#continueAppBtn").onclick=()=>{updateGate.hidden=true};
+      updateGate.hidden=false;
+    })
+    .catch(()=>{});
+}
+
 function initAuthGate(){
+  checkAppUpdate();
   const gate=$("#authGate"),appRoot=$("#appRoot");
   const loginForm=$("#loginForm"),adminForm=$("#adminForm");
   const authMsg=$("#authMsg"),adminMsg=$("#adminMsg");
@@ -194,6 +298,7 @@ function initAuthGate(){
       }
     }
     appRoot.innerHTML=appHtml;
+    $("#appUpdateGate")?.remove();
     initSurpriseApp();
     gate.classList.remove("auth-checking");
     gate.classList.add("auth-hidden");

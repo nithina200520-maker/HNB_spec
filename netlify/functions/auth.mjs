@@ -6,10 +6,37 @@ const STORE_NAME = "halarshi-auth";
 const RECORD_KEY = "password_record";
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
 const FAIL_DELAY_MS = 450;
+const LATEST_APP_VERSION_CODE = 3;
+const LATEST_APP_VERSION_NAME = "1.2";
+const LATEST_APK_URL =
+  "https://github.com/nithina200520-maker/HNB_spec/releases/latest/download/Halarshi.apk";
+const ANDROID_APP_ORIGIN = "https://appassets.androidplatform.net";
 const ALLOWED_ORIGINS = new Set([
   "https://halarshianu.netlify.app",
-  "https://appassets.androidplatform.net",
+  ANDROID_APP_ORIGIN,
 ]);
+
+const LEGACY_APP_UPDATE_HTML = `<div id="appUpdateGate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="updateTitle" style="z-index:20;">
+  <div class="auth-card">
+    <div class="auth-sub">App Update Available</div>
+    <h2 class="nm auth-title" id="updateTitle">Halarshi</h2>
+    <p class="auth-desc">Update to v${LATEST_APP_VERSION_NAME} for smooth, continuous offline video playback. Your password stays the same.</p>
+    <div class="auth-actions" style="margin-top:4px;">
+      <a class="btn auth-submit" href="${LATEST_APK_URL}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">Update App ✦</a>
+      <button class="auth-link" type="button" onclick="var g=document.getElementById('appUpdateGate');if(g)g.remove();">Continue →</button>
+    </div>
+  </div>
+</div>`;
+
+function buildAppHtml(req, body, env) {
+  const latestCode = Number(env.LATEST_APP_VERSION_CODE) || LATEST_APP_VERSION_CODE;
+  const origin = req?.headers?.get("origin") || "";
+  const clientVersion = Number(body?.appVersion || 0);
+  if (origin === ANDROID_APP_ORIGIN && clientVersion < latestCode) {
+    return `${LEGACY_APP_UPDATE_HTML}\n${SURPRISE_HTML}`;
+  }
+  return SURPRISE_HTML;
+}
 
 function corsHeaders(req) {
   const origin = req?.headers?.get("origin") || "";
@@ -129,6 +156,21 @@ export function createAuthHandler({
     }
 
     const env = getEnv();
+    const action = body?.action;
+
+    if (action === "version") {
+      return jsonResponse(
+        {
+          ok: true,
+          latestVersionCode: Number(env.LATEST_APP_VERSION_CODE) || LATEST_APP_VERSION_CODE,
+          latestVersionName: env.LATEST_APP_VERSION_NAME || LATEST_APP_VERSION_NAME,
+          apkUrl: env.LATEST_APK_URL || LATEST_APK_URL,
+        },
+        200,
+        req
+      );
+    }
+
     const adminSecret = typeof env.ADMIN_SECRET_KEY === "string" ? env.ADMIN_SECRET_KEY.trim() : "";
     const initialPassword = typeof env.SITE_PASSWORD === "string" ? env.SITE_PASSWORD.trim() : "";
 
@@ -146,7 +188,6 @@ export function createAuthHandler({
 
     const store = getAuthStore();
     const signingKey = deriveSigningKey(adminSecret);
-    const action = body?.action;
 
     if (action === "login") {
       const password = typeof body.password === "string" ? body.password.trim() : "";
@@ -179,7 +220,11 @@ export function createAuthHandler({
       }
 
       const token = signToken(currentVersion, signingKey);
-      return jsonResponse({ ok: true, token, appHtml: SURPRISE_HTML }, 200, req);
+      return jsonResponse(
+        { ok: true, token, appHtml: buildAppHtml(req, body, env) },
+        200,
+        req
+      );
     }
 
     if (action === "verify") {
@@ -192,7 +237,11 @@ export function createAuthHandler({
       if (!verifyToken(token, currentVersion, signingKey)) {
         return jsonResponse({ ok: false }, 401, req);
       }
-      return jsonResponse({ ok: true, appHtml: SURPRISE_HTML }, 200, req);
+      return jsonResponse(
+        { ok: true, appHtml: buildAppHtml(req, body, env) },
+        200,
+        req
+      );
     }
 
     if (action === "reset") {
